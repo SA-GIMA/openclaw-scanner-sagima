@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenClaw 局域网暴露检测器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #06090d;
+    --bg-base: #0a0f16;
+    --bg-surface: #0e1520;
+    --bg-raised: #131c2a;
+    --border: #1a2538;
+    --border-focus: #2a3f5f;
+    --text-primary: #d0d8e4;
+    --text-secondary: #5e7085;
+    --text-dim: #344052;
+    --accent-green: #00dc82;
+    --accent-green-dim: rgba(0,220,130,0.12);
+    --accent-red: #ff4057;
+    --accent-red-dim: rgba(255,64,87,0.10);
+    --accent-amber: #ffb020;
+    --accent-amber-dim: rgba(255,176,32,0.10);
+    --accent-blue: #3b82f6;
+    --accent-blue-dim: rgba(59,130,246,0.10);
+    --accent-purple: #a78bfa;
+    --font-mono: 'IBM Plex Mono', 'Menlo', monospace;
+    --font-sans: 'Instrument Sans', -apple-system, sans-serif;
+    --radius: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg-base); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── Header ────────────────────────────── */
+  .header {
+    background: var(--bg-base);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: linear-gradient(135deg, #ff3040, #ff6b30);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .header-title {
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 700;
+    color: #eef2f7;
+    letter-spacing: -0.3px;
+  }
+  .header-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 1px;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .port-badge {
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+
+  /* ── Layout ────────────────────────────── */
+  .container { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+  /* ── Control Bar ───────────────────────── */
+  .control-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .input-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 260px;
+  }
+  .input-group label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  input[type="text"] {
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 14px;
+    color: var(--accent-green);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    outline: none;
+    width: 200px;
+    transition: border-color 0.2s;
+  }
+  input[type="text"]:focus { border-color: var(--accent-green); }
+  input[type="text"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .checkbox-label input {
+    accent-color: var(--accent-green);
+    cursor: pointer;
+  }
+
+  .btn {
+    padding: 9px 24px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-green), #00b86e);
+    color: #001a0e;
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; filter: none; }
+  .btn-secondary {
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+  .btn-secondary:hover { border-color: var(--border-focus); color: var(--text-primary); }
+
+  /* ── Progress ──────────────────────────── */
+  .progress-bar {
+    height: 3px;
+    background: var(--bg-raised);
+    border-radius: 2px;
+    margin-bottom: 16px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .progress-bar.active { opacity: 1; }
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent-green), var(--accent-blue));
+    transition: width 0.4s;
+    position: relative;
+  }
+  .progress-fill.has-risk {
+    background: linear-gradient(90deg, var(--accent-green), var(--accent-amber), var(--accent-red));
+  }
+  .progress-fill.indeterminate {
+    width: 30% !important;
+    animation: indeterminate 1.5s ease-in-out infinite;
+  }
+  @keyframes indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(430%); }
+  }
+
+  /* ── Stats ─────────────────────────────── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat-card {
+    padding: 14px 16px;
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    transition: border-color 0.3s;
+  }
+  .stat-label { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+  .stat-value {
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  /* ── Main Layout ───────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── Device Table ──────────────────────── */
+  .panel {
+    background: var(--bg-base);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-body { padding: 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  thead th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(26,37,56,0.5);
+    font-size: 12px;
+    vertical-align: top;
+  }
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover { background: rgba(59,130,246,0.03); }
+  tbody tr.risk-high { background: var(--accent-red-dim); }
+  tbody tr.risk-high:hover { background: rgba(255,64,87,0.14); }
+  tbody tr.risk-medium { background: var(--accent-amber-dim); }
+
+  .ip-cell { color: var(--accent-red); font-weight: 500; }
+  .hostname-cell { color: var(--text-secondary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .port-tag {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    margin: 1px 3px 1px 0;
+  }
+  .port-tag.high { background: var(--accent-red-dim); color: var(--accent-red); border: 1px solid rgba(255,64,87,0.2); }
+  .port-tag.medium { background: var(--accent-amber-dim); color: var(--accent-amber); border: 1px solid rgba(255,176,32,0.2); }
+
+  .risk-badge {
+    padding: 2px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .risk-badge.high { background: var(--accent-red-dim); color: var(--accent-red); }
+  .risk-badge.medium { background: var(--accent-amber-dim); color: var(--accent-amber); }
+  .risk-badge.low { background: var(--accent-green-dim); color: var(--accent-green); }
+
+  .confirmed-tag {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    background: rgba(255,64,87,0.2);
+    color: var(--accent-red);
+    border: 1px solid rgba(255,64,87,0.3);
+    animation: blink 2s infinite;
+  }
+
+  .empty-state {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+  .empty-state .icon { font-size: 32px; margin-bottom: 12px; }
+  .empty-state .title {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+  }
+
+  /* ── Log Panel ─────────────────────────── */
+  .log-body {
+    padding: 12px;
+    height: 480px;
+    overflow-y: auto;
+    font-size: 11px;
+    line-height: 1.8;
+  }
+  .log-entry { display: flex; gap: 8px; animation: fadeIn 0.2s; }
+  .log-ts { color: var(--text-dim); flex-shrink: 0; }
+  .log-msg-info { color: var(--accent-blue); }
+  .log-msg-ok { color: var(--accent-green); }
+  .log-msg-danger { color: var(--accent-red); }
+  .log-msg-system { color: var(--accent-purple); }
+  .log-msg-warn { color: var(--accent-amber); }
+  .log-cursor {
+    display: inline-block;
+    color: var(--accent-green);
+    animation: blink 1s infinite;
+  }
+
+  /* ── Result Banner ─────────────────────── */
+  .result-banner {
+    margin-top: 16px;
+    padding: 20px;
+    border-radius: var(--radius);
+    text-align: center;
+    animation: fadeIn 0.4s;
+  }
+  .result-banner.safe {
+    background: var(--accent-green-dim);
+    border: 1px solid rgba(0,220,130,0.2);
+  }
+  .result-banner.danger {
+    background: var(--accent-red-dim);
+    border: 1px solid rgba(255,64,87,0.2);
+  }
+  .result-banner .rb-icon { font-size: 28px; margin-bottom: 8px; }
+  .result-banner .rb-title {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .result-banner.safe .rb-title { color: var(--accent-green); }
+  .result-banner.danger .rb-title { color: var(--accent-red); }
+  .result-banner .rb-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+  /* ── Recommendations ───────────────────── */
+  .recommendations {
+    margin-top: 16px;
+    padding: 16px 20px;
+    background: var(--accent-amber-dim);
+    border: 1px solid rgba(255,176,32,0.15);
+    border-radius: var(--radius);
+    font-size: 12px;
+    line-height: 1.8;
+    color: #c5a44e;
+  }
+  .recommendations strong { color: var(--accent-amber); }
+  .recommendations code {
+    background: rgba(0,0,0,0.3);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--accent-green);
+  }
+
+  /* ── Nmap Missing ──────────────────────── */
+  .nmap-missing {
+    margin-top: 40px;
+    padding: 30px;
+    background: var(--accent-red-dim);
+    border: 1px solid rgba(255,64,87,0.2);
+    border-radius: var(--radius);
+    text-align: center;
+  }
+  .nmap-missing .title {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent-red);
+    margin-bottom: 12px;
+  }
+  .nmap-missing code {
+    display: inline-block;
+    background: rgba(0,0,0,0.4);
+    padding: 4px 12px;
+    border-radius: 4px;
+    color: var(--accent-green);
+    margin: 4px;
+  }
+
+  /* ── Footer ────────────────────────────── */
+  .footer {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.7;
+  }
+
+  /* ── Animations ────────────────────────── */
+  @keyframes fadeIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(2);opacity:0} }
+
+  .pulse-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    margin-right: 6px;
+    position: relative;
+  }
+  .pulse-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: inherit;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  .scanning-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--accent-green);
+  }
+  .scanning-indicator .pulse-dot { background: var(--accent-green); }
+
+  /* status light in header */
+  .status-light {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .status-light.idle { background: var(--bg-raised); color: var(--text-dim); }
+  .status-light.running { background: var(--accent-green-dim); color: var(--accent-green); }
+  .status-light.done { background: var(--accent-blue-dim); color: var(--accent-blue); }
+  .status-light.error { background: var(--accent-red-dim); color: var(--accent-red); }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="logo">🦞</div>
+    <div>
+      <div class="header-title">OpenClaw 局域网暴露检测器</div>
+      <div class="header-sub">LAN Exposure Scanner v1.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span>检测端口:</span>
+    <span class="port-badge">18789</span>
+    <span class="port-badge">18791</span>
+    <span class="port-badge">17892</span>
+    <span class="port-badge">9090</span>
+    <span id="statusLight" class="status-light idle" style="margin-left:8px;">
+      待命
+    </span>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Nmap Missing Warning (hidden by default) -->
+  <div id="nmapMissing" class="nmap-missing hidden">
+    <div class="title">⚠ 未检测到 nmap</div>
+    <p style="color:var(--text-secondary); margin-bottom:12px;">请先在服务器上安装 nmap：</p>
+    <code>sudo apt install nmap</code>
+    <code>brew install nmap</code>
+    <code>sudo yum install nmap</code>
+  </div>
+
+  <!-- Controls -->
+  <div id="controlArea">
+    <div class="control-bar">
+      <div class="input-group">
+        <label>子网</label>
+        <input type="text" id="subnetInput" placeholder="192.168.1.0/24">
+      </div>
+      <div class="checkbox-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="fastCheck"> 快速扫描
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="deepCheck" checked> 深度探测
+        </label>
+      </div>
+      <button class="btn btn-primary" id="scanBtn" onclick="startScan()">▶ 开始扫描</button>
+      <button class="btn btn-secondary hidden" id="resetBtn" onclick="resetScan()">↺ 重新扫描</button>
+      <button class="btn btn-secondary hidden" id="exportBtn" onclick="exportReport()">⬇ 导出报告</button>
+    </div>
+
+    <!-- Progress -->
+    <div class="progress-bar" id="progressBar">
+      <div class="progress-fill" id="progressFill" style="width:0%"></div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row hidden" id="statsRow">
+      <div class="stat-card">
+        <div class="stat-label">发现设备</div>
+        <div class="stat-value" id="statTotal" style="color:var(--accent-blue)">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">安全设备</div>
+        <div class="stat-value" id="statSafe" style="color:var(--accent-green)">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">高危</div>
+        <div class="stat-value" id="statHigh" style="color:var(--accent-red)">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">中危</div>
+        <div class="stat-value" id="statMedium" style="color:var(--accent-amber)">0</div>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- Devices Panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>设备列表</span>
+          <span id="deviceCount" style="color:var(--text-dim)"></span>
+        </div>
+        <div class="panel-body" id="devicePanel">
+          <div class="empty-state" id="emptyState">
+            <div class="icon">📡</div>
+            <div class="title">等待扫描</div>
+            <div>输入子网并点击「开始扫描」检测 OpenClaw 暴露</div>
+          </div>
+          <div class="hidden" id="deviceTableWrap" style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>IP 地址</th>
+                  <th>主机名</th>
+                  <th>暴露端口</th>
+                  <th>风险</th>
+                  <th>确认</th>
+                </tr>
+              </thead>
+              <tbody id="deviceTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log Panel -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>扫描日志</span>
+          <span id="logStatus" class="scanning-indicator hidden">
+            <span class="pulse-dot"></span> 运行中
+          </span>
+        </div>
+        <div class="log-body" id="logPanel">
+          <div style="color:var(--text-dim); text-align:center; margin-top:60px;">
+            日志将在扫描开始后显示
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Banner -->
+    <div id="resultBanner" class="hidden"></div>
+
+    <!-- Recommendations -->
+    <div id="recommendations" class="recommendations hidden">
+      <strong>建议措施：</strong><br>
+      1. 通知相关员工立即关闭公网暴露的端口<br>
+      2. 使用防火墙封锁入站流量: <code>sudo ufw deny 18789</code><br>
+      3. 改用 SSH 隧道访问: <code>ssh -L 18789:localhost:18789 user@host</code><br>
+      4. 部署 Tailscale / VPN 替代直接暴露<br>
+      5. 所有暴露实例的 API 密钥应<span style="color:var(--accent-red);font-weight:600;">立即轮换</span>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    检测端口说明：18789 (Gateway WebSocket API) · 18791 (Dashboard/Control UI) · 17892 (Browser Relay) · 9090 (Docker Service Mode)<br>
+    ⚠ 请仅在获得授权的网络上使用此工具。
+  </div>
+</div>
+
+<script>
+  let currentJobId = null;
+  let pollTimer = null;
+
+  // ── Init: fetch system info ──────────────────
+  async function init() {
+    try {
+      const resp = await fetch('/api/info');
+      const info = await resp.json();
+      if (!info.nmap_installed) {
+        document.getElementById('nmapMissing').classList.remove('hidden');
+        document.getElementById('scanBtn').disabled = true;
+        return;
+      }
+      if (info.detected_subnet) {
+        document.getElementById('subnetInput').value = info.detected_subnet;
+      }
+    } catch (e) {
+      console.error('Init failed:', e);
+    }
+  }
+
+  // ── Start Scan ───────────────────────────────
+  async function startScan() {
+    const subnet = document.getElementById('subnetInput').value.trim();
+    if (!subnet) { alert('请输入子网地址'); return; }
+
+    const fast = document.getElementById('fastCheck').checked;
+    const deep = document.getElementById('deepCheck').checked;
+
+    document.getElementById('scanBtn').disabled = true;
+    setStatus('running', '扫描中...');
+    document.getElementById('progressBar').classList.add('active');
+    document.getElementById('progressFill').classList.add('indeterminate');
+    document.getElementById('progressFill').style.width = '30%';
+    document.getElementById('statsRow').classList.remove('hidden');
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('deviceTableWrap').classList.remove('hidden');
+    document.getElementById('logStatus').classList.remove('hidden');
+    document.getElementById('logPanel').innerHTML = '';
+    document.getElementById('deviceTableBody').innerHTML = '';
+    document.getElementById('resultBanner').classList.add('hidden');
+    document.getElementById('recommendations').classList.add('hidden');
+    document.getElementById('resetBtn').classList.add('hidden');
+    document.getElementById('exportBtn').classList.add('hidden');
+
+    try {
+      const resp = await fetch('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subnet, fast, deep, ports: [18789, 18791, 17892, 9090] }),
+      });
+      const data = await resp.json();
+      if (data.error) { alert(data.error); resetUI(); return; }
+      currentJobId = data.job_id;
+      pollTimer = setInterval(() => pollStatus(currentJobId), 800);
+    } catch (e) {
+      alert('请求失败: ' + e.message);
+      resetUI();
+    }
+  }
+
+  // ── Poll Status ──────────────────────────────
+  async function pollStatus(jobId) {
+    try {
+      const resp = await fetch(`/api/scan/${jobId}`);
+      const job = await resp.json();
+
+      // Update logs
+      renderLogs(job.logs);
+
+      // Update devices
+      if (job.devices && job.devices.length > 0) {
+        renderDevices(job.devices);
+      }
+
+      // Update progress
+      if (job.status === 'done' || job.status === 'error') {
+        clearInterval(pollTimer);
+        document.getElementById('progressFill').classList.remove('indeterminate');
+        document.getElementById('progressFill').style.width = '100%';
+        document.getElementById('logStatus').classList.add('hidden');
+        document.getElementById('scanBtn').classList.add('hidden');
+        document.getElementById('resetBtn').classList.remove('hidden');
+
+        if (job.status === 'done') {
+          setStatus('done', '完成');
+          updateStats(job.devices);
+          showResultBanner(job.devices);
+          if (job.devices.length > 0) {
+            document.getElementById('exportBtn').classList.remove('hidden');
+            document.getElementById('recommendations').classList.remove('hidden');
+          }
+        } else {
+          setStatus('error', '错误');
+        }
+      }
+    } catch (e) {
+      console.error('Poll error:', e);
+    }
+  }
+
+  // ── Render Functions ─────────────────────────
+  function renderLogs(logs) {
+    const panel = document.getElementById('logPanel');
+    let html = '';
+    for (const entry of logs) {
+      html += `<div class="log-entry">
+        <span class="log-ts">${entry.ts}</span>
+        <span class="log-msg-${entry.level}">${escapeHtml(entry.msg)}</span>
+      </div>`;
+    }
+    html += '<span class="log-cursor">▊</span>';
+    panel.innerHTML = html;
+    panel.scrollTop = panel.scrollHeight;
+  }
+
+  function renderDevices(devices) {
+    const tbody = document.getElementById('deviceTableBody');
+    const riskOrder = { high: 0, medium: 1, low: 2 };
+    devices.sort((a, b) => (riskOrder[a.risk] || 9) - (riskOrder[b.risk] || 9));
+
+    let html = '';
+    for (const dev of devices) {
+      const rowClass = dev.risk === 'high' ? 'risk-high' : dev.risk === 'medium' ? 'risk-medium' : '';
+      const riskLabel = { high: '高危', medium: '中危', low: '低危' }[dev.risk] || '未知';
+
+      let portsHtml = '';
+      for (const pd of dev.port_details) {
+        portsHtml += `<span class="port-tag ${pd.risk}" title="${escapeHtml(pd.desc)}">${pd.port} ${escapeHtml(pd.name)}</span>`;
+      }
+
+      const confirmedHtml = dev.confirmed_openclaw
+        ? `<span class="confirmed-tag">✓ 已确认 (${escapeHtml(dev.signature)})</span>`
+        : '<span style="color:var(--text-dim)">-</span>';
+
+      html += `<tr class="${rowClass}">
+        <td class="ip-cell">${escapeHtml(dev.ip)}</td>
+        <td class="hostname-cell" title="${escapeHtml(dev.hostname)}">${escapeHtml(dev.hostname)}</td>
+        <td>${portsHtml}</td>
+        <td><span class="risk-badge ${dev.risk}">${riskLabel}</span></td>
+        <td>${confirmedHtml}</td>
+      </tr>`;
+    }
+    tbody.innerHTML = html;
+    document.getElementById('deviceCount').textContent = `${devices.length} 台风险设备`;
+  }
+
+  function updateStats(devices) {
+    const high = devices.filter(d => d.risk === 'high').length;
+    const medium = devices.filter(d => d.risk === 'medium').length;
+    document.getElementById('statTotal').textContent = devices.length;
+    document.getElementById('statSafe').textContent = '-';
+    document.getElementById('statHigh').textContent = high;
+    document.getElementById('statMedium').textContent = medium;
+    if (devices.length > 0) {
+      document.getElementById('progressFill').classList.add('has-risk');
+    }
+  }
+
+  function showResultBanner(devices) {
+    const el = document.getElementById('resultBanner');
+    el.classList.remove('hidden');
+    if (devices.length === 0) {
+      el.className = 'result-banner safe';
+      el.innerHTML = `
+        <div class="rb-icon">✅</div>
+        <div class="rb-title">网络安全</div>
+        <div class="rb-sub">未检测到暴露的 OpenClaw 实例</div>`;
+    } else {
+      el.className = 'result-banner danger';
+      el.innerHTML = `
+        <div class="rb-icon">⚠️</div>
+        <div class="rb-title">发现 ${devices.length} 台设备存在风险</div>
+        <div class="rb-sub">请立即通知相关员工处理暴露端口</div>`;
+    }
+  }
+
+  function setStatus(type, text) {
+    const el = document.getElementById('statusLight');
+    el.className = `status-light ${type}`;
+    if (type === 'running') {
+      el.innerHTML = `<span class="pulse-dot" style="background:var(--accent-green)"></span> ${text}`;
+    } else {
+      el.textContent = text;
+    }
+  }
+
+  // ── Reset ────────────────────────────────────
+  function resetScan() {
+    currentJobId = null;
+    clearInterval(pollTimer);
+    resetUI();
+  }
+
+  function resetUI() {
+    document.getElementById('scanBtn').disabled = false;
+    document.getElementById('scanBtn').classList.remove('hidden');
+    document.getElementById('resetBtn').classList.add('hidden');
+    document.getElementById('exportBtn').classList.add('hidden');
+    document.getElementById('progressBar').classList.remove('active');
+    document.getElementById('progressFill').classList.remove('indeterminate', 'has-risk');
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('statsRow').classList.add('hidden');
+    document.getElementById('emptyState').classList.remove('hidden');
+    document.getElementById('deviceTableWrap').classList.add('hidden');
+    document.getElementById('deviceTableBody').innerHTML = '';
+    document.getElementById('logPanel').innerHTML = '<div style="color:var(--text-dim);text-align:center;margin-top:60px;">日志将在扫描开始后显示</div>';
+    document.getElementById('logStatus').classList.add('hidden');
+    document.getElementById('resultBanner').classList.add('hidden');
+    document.getElementById('recommendations').classList.add('hidden');
+    document.getElementById('deviceCount').textContent = '';
+    setStatus('idle', '待命');
+  }
+
+  // ── Export ───────────────────────────────────
+  async function exportReport() {
+    if (!currentJobId) return;
+    try {
+      const resp = await fetch(`/api/scan/${currentJobId}/export`);
+      const data = await resp.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `openclaw-scan-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert('导出失败: ' + e.message);
+    }
+  }
+
+  // ── Helpers ──────────────────────────────────
+  function escapeHtml(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ── Boot ─────────────────────────────────────
+  init();
+</script>
+</body>
+</html>

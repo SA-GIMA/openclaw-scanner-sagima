@@ -1,0 +1,10 @@
+version: "3.8"
+
+services:
+  scanner:
+    build: .
+    container_name: openclaw-scanner
+    ports:
+      - "5000:5000"
+    network_mode: host   # 需要 host 网络模式才能扫描局域网
+    restart: unless-stopped
